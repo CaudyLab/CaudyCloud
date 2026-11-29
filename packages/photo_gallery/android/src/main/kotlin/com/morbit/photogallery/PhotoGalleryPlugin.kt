@@ -19,7 +19,6 @@ import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import io.flutter.plugin.common.MethodChannel.MethodCallHandler
 import io.flutter.plugin.common.MethodChannel.Result
-import io.flutter.plugin.common.PluginRegistry.Registrar
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
@@ -39,14 +38,6 @@ class PhotoGalleryPlugin : FlutterPlugin, MethodCallHandler, ActivityAware {
         // them functionally equivalent. Only one of onAttachedToEngine or registerWith will be called
         // depending on the user's project. onAttachedToEngine or registerWith must both be defined
         // in the same class.
-        @JvmStatic
-        fun registerWith(registrar: Registrar) {
-            val channel = MethodChannel(registrar.messenger(), "photo_gallery")
-            val plugin = PhotoGalleryPlugin()
-            plugin.context = registrar.activeContext()
-            channel.setMethodCallHandler(plugin)
-        }
-
         const val imageType = "image"
         const val videoType = "video"
 
