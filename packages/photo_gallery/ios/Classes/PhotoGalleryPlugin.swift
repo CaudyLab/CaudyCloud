@@ -477,7 +477,9 @@ public class PhotoGalleryPlugin: NSObject, FlutterPlugin {
     let mimeType = self.extractMimeTypeFromAsset(asset: asset)
     let resource = self.extractResourceFromAsset(asset: asset)
     let size = self.extractSizeFromResource(resource: resource)
-    let orientation = self.toOrientationValue(orientation: asset.value(forKey: "orientation") as? UIImage.Orientation)
+    // `asset.value(forKey: "orientation")` lève une NSException sur certains
+    // médias (accès complet à la photothèque). On n'utilise pas ce KVC fragile.
+    let orientation = 1
     return [
       "id": asset.localIdentifier,
       "filename": filename,
@@ -594,18 +596,22 @@ public class PhotoGalleryPlugin: NSObject, FlutterPlugin {
     return mimeType
   }
 
+  private func primaryResource(for asset: PHAsset) -> PHAssetResource? {
+    PHAssetResource.assetResources(for: asset).first
+  }
+
   private func extractFileExtensionFromAsset(asset: PHAsset) -> String {
-    let uti = asset.value(forKey: "uniformTypeIdentifier") as? String
+    guard let uti = primaryResource(for: asset)?.uniformTypeIdentifier else { return "" }
     return self.extractFileExtensionFromUTI(uti: uti)
   }
 
   private func extractMimeTypeFromAsset(asset: PHAsset) -> String? {
-    let uti = asset.value(forKey: "uniformTypeIdentifier") as? String
+    guard let uti = primaryResource(for: asset)?.uniformTypeIdentifier else { return nil }
     return self.extractMimeTypeFromUTI(uti: uti)
   }
 
   private func extractFilenameFromAsset(asset: PHAsset) -> String? {
-    return asset.value(forKey: "originalFilename") as? String
+    primaryResource(for: asset)?.originalFilename
   }
 
   private func extractTitleFromFilename(filename: String?) -> String? {
@@ -626,9 +632,9 @@ public class PhotoGalleryPlugin: NSObject, FlutterPlugin {
   }
 
   private func extractSizeFromResource(resource: PHAssetResource?) -> Int64? {
-    if let assetResource = resource {
-      return assetResource.value(forKey: "fileSize") as? Int64
-    }
+    // `value(forKey: "fileSize")` n'est pas une API publique stable et peut
+    // lever une exception avec l'accès complet. La taille est calculée côté
+    // Dart après l'export du fichier (voir SyncEngine._processQueue).
     return nil
   }
 

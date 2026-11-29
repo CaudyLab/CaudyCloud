@@ -284,8 +284,8 @@ class SyncEngine {
               previous.status == UploadStatus.queued)) {
         continue;
       }
-      if (medium.size <= 0) continue;
-
+      // La taille peut être inconnue (métadonnées indisponibles avec l'accès
+      // complet) : elle sera calculée depuis le fichier exporté dans la file.
       await storage.saveUpload(UploadItem(
         mediumId: medium.id,
         filename: medium.name,

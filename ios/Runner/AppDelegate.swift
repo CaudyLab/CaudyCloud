@@ -49,7 +49,10 @@ import Photos
   func photoLibraryDidChange(_ changeInstance: PHChange) {
     // Le callback peut arriver sur un thread quelconque : tout faire sur main.
     DispatchQueue.main.async { [weak self] in
-      guard let self = self, let sink = self.eventSink else { return }
+      // En arrière-plan, ne pas réveiller le moteur Flutter : la sync
+      // périodique ou le retour au premier plan reprendra le travail.
+      guard UIApplication.shared.applicationState == .active,
+            let self = self, let sink = self.eventSink else { return }
       var ids: [String] = []
       if let fetchResult = self.assetFetchResult,
          let details = changeInstance.changeDetails(for: fetchResult) {
