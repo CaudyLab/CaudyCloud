@@ -22,7 +22,7 @@ class AppConfig {
   static const requestTimeout = Duration(seconds: 25);
   static const syncInterval = Duration(seconds: 30);
   static const maxEndpoints = 10;
-  static const maxGalleryItems = 600;
+  static const maxGalleryItems = 200;
   static const maxServerPages = 100;
 
   static const prefToken = 'cc.deviceToken';

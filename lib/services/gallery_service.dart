@@ -23,8 +23,10 @@ class LocalMedia {
   Future<File> getFile() => medium.getFile();
 }
 
-/// Accès à la galerie et réception des changements en temps réel
-/// (PHPhotoLibraryChangeObserver sur iOS, ContentObserver MediaStore sur Android).
+/// Accès à la galerie et réception des changements en temps réel.
+///
+/// Sur iOS, l'observateur natif envoie la liste des identifiants modifiés.
+/// Un événement vide signifie qu'un rescan complet est nécessaire.
 class GalleryService {
   Future<bool> ensurePermission() async {
     final photos = await Permission.photos.request();
@@ -39,29 +41,45 @@ class GalleryService {
   Stream<dynamic> get changes =>
       const EventChannel(AppConfig.galleryEventChannel).receiveBroadcastStream();
 
+  /// Ne récupère que les médias concernés par un changement signalé par iOS.
+  Future<List<LocalMedia>> mediaByIds(List<String> ids) async {
+    final result = <LocalMedia>[];
+    for (final id in ids) {
+      try {
+        final medium = await PhotoGallery.getMedium(mediumId: id);
+        result.add(LocalMedia(medium));
+      } catch (_) {
+        // Le média a pu être supprimé entre le signalement et la lecture.
+      }
+    }
+    return result;
+  }
+
+  /// Liste des médias récents. On n'interroge que l'album « Tous » de chaque
+  /// type (au lieu de tous les albums), ce qui évite les doublons et réduit
+  /// fortement le travail à chaque synchronisation.
   Future<List<LocalMedia>> listRecent({
     int limit = AppConfig.maxGalleryItems,
   }) async {
-    final imageAlbums = await PhotoGallery.listAlbums(
-      mediumType: MediumType.image,
-      newest: true,
-    );
-    final videoAlbums = await PhotoGallery.listAlbums(
-      mediumType: MediumType.video,
-      newest: true,
-    );
-
-    final seen = <String>{};
     final result = <LocalMedia>[];
-    for (final album in [...imageAlbums, ...videoAlbums]) {
-      final page = await album.listMedia(take: limit);
+    for (final type in [MediumType.image, MediumType.video]) {
+      final albums = await PhotoGallery.listAlbums(
+        mediumType: type,
+        newest: true,
+      );
+      if (albums.isEmpty) continue;
+      final all = albums.firstWhere(
+        (album) => album.id == '__ALL__',
+        orElse: () => albums.first,
+      );
+      final page = await all.listMedia(take: limit);
       for (final medium in page.items) {
-        if (!seen.add(medium.id)) continue;
         result.add(LocalMedia(medium));
       }
-      if (result.length >= limit) break;
     }
 
+    final seen = <String>{};
+    result.removeWhere((item) => !seen.add(item.id));
     result.sort((a, b) => (b.created?.millisecondsSinceEpoch ?? 0)
         .compareTo(a.created?.millisecondsSinceEpoch ?? 0));
     return result.take(limit).toList();

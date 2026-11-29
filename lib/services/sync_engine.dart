@@ -73,6 +73,7 @@ class SyncEngine {
   bool _running = false;
   bool _pending = false;
   bool _permissionGranted = false;
+  final Set<String> _pendingChangedIds = <String>{};
   bool autoSync = true;
 
   SyncEngine({required this.storage, required this.gallery});
@@ -97,7 +98,7 @@ class SyncEngine {
       if (base != api.baseUrl) api.baseUrl = base;
     };
 
-    _gallerySubscription = gallery.changes.listen((_) => _scheduleSync());
+    _gallerySubscription = gallery.changes.listen(_onGalleryEvent);
     _pollTimer = Timer.periodic(AppConfig.syncInterval, (_) {
       if (autoSync && isPaired && !_running) syncNow();
     });
@@ -159,28 +160,33 @@ class SyncEngine {
     }
   }
 
-  Future<SyncState> syncNow() async {
+  Future<SyncState> syncNow({List<String>? changedIds}) async {
     if (!isPaired) {
       _set(message: 'Appairage requis');
       return _state;
     }
     if (_running) {
       _pending = true;
+      if (changedIds != null) _pendingChangedIds.addAll(changedIds);
       return _state;
     }
 
+    final targeted = changedIds != null && changedIds.isNotEmpty;
     _running = true;
     _set(running: true, message: 'Connexion au serveur…', error: null);
     try {
       final me = await api.me();
       await _learnFromMe(me);
 
-      _set(message: 'Synchronisation de la base photos…');
-      await _pullServerPhotos();
+      // Un changement ponctuel ne nécessite pas de retélécharger tout le miroir.
+      if (!targeted) {
+        _set(message: 'Synchronisation de la base photos…');
+        await _pullServerPhotos();
+      }
 
       if (autoSync && await _ensureGalleryPermission()) {
         _set(message: 'Recherche des nouvelles photos…');
-        await _scanGallery();
+        await _scanGallery(changedIds: targeted ? changedIds : null);
         await _processQueue();
       }
       await storage.setLastSync(DateTime.now());
@@ -199,11 +205,24 @@ class SyncEngine {
     return _state;
   }
 
+  void _onGalleryEvent(dynamic event) {
+    if (event is List) {
+      _pendingChangedIds.addAll(event.whereType<String>());
+    }
+    _scheduleSync();
+  }
+
   void _scheduleSync() {
     if (!autoSync || !isPaired) return;
     _debounceTimer?.cancel();
-    _debounceTimer = Timer(const Duration(seconds: 2), () {
-      if (!_running) syncNow();
+    _debounceTimer = Timer(const Duration(seconds: 3), () {
+      if (_running) {
+        _pending = true;
+        return;
+      }
+      final ids = _pendingChangedIds.toList();
+      _pendingChangedIds.clear();
+      syncNow(changedIds: ids.isEmpty ? null : ids);
     });
   }
 
@@ -245,8 +264,13 @@ class SyncEngine {
     await storage.replacePhotos(all);
   }
 
-  Future<void> _scanGallery() async {
-    final media = await gallery.listRecent();
+  Future<void> _scanGallery({List<String>? changedIds}) async {
+    // Ne jamais exporter/hasher les fichiers ici : cela forced le plugin iOS à
+    // copier toutes les photos en mémoire dès qu'un changement est signalé.
+    // Les fichiers ne sont ouverts que dans la file d'envoi, un par un.
+    final media = changedIds == null
+        ? await gallery.listRecent()
+        : await gallery.mediaByIds(changedIds);
     final existing = <String, UploadItem>{
       for (final item in await storage.uploads()) item.mediumId: item,
     };
@@ -262,26 +286,13 @@ class SyncEngine {
       }
       if (medium.size <= 0) continue;
 
-      String? sha256;
-      String filePath = '';
-      if (medium.size <= AppConfig.clientHashLimit) {
-        final file = await medium.getFile();
-        filePath = file.path;
-        sha256 = await _hashFile(file);
-        if (await api.checkHash(sha256)) {
-          await storage.markSeen(medium.id, sha256, medium.name);
-          continue;
-        }
-      }
-
       await storage.saveUpload(UploadItem(
         mediumId: medium.id,
         filename: medium.name,
-        filePath: filePath,
+        filePath: '',
         size: medium.size,
         mime: medium.mime,
         isVideo: medium.isVideo,
-        sha256: sha256,
       ));
     }
   }
@@ -300,6 +311,10 @@ class SyncEngine {
           item.status = UploadStatus.hashing;
           await storage.saveUpload(item);
           item.sha256 = await _hashFile(file);
+        }
+        if (item.sha256 != null && await api.checkHash(item.sha256!)) {
+          await _markDuplicate(item, null);
+          continue;
         }
 
         _set(message: 'Envoi de ${item.filename}…');

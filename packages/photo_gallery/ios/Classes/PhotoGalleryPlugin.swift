@@ -13,16 +13,16 @@ public class PhotoGalleryPlugin: NSObject, FlutterPlugin {
 
   public func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
     if(call.method == "listAlbums") {
-      let arguments = call.arguments as! Dictionary<String, AnyObject>
+      guard let arguments = call.arguments as? [String: Any] else { result(nil); return }
       let mediumType = arguments["mediumType"] as? String
       let hideIfEmpty = arguments["hideIfEmpty"] as? Bool
       result(listAlbums(mediumType: mediumType, hideIfEmpty: hideIfEmpty))
     }
     else if(call.method == "listMedia") {
-      let arguments = call.arguments as! Dictionary<String, AnyObject>
-      let albumId = arguments["albumId"] as! String
+      guard let arguments = call.arguments as? [String: Any],
+            let albumId = arguments["albumId"] as? String else { result(nil); return }
       let mediumType = arguments["mediumType"] as? String
-      let newest = arguments["newest"] as! Bool
+      let newest = arguments["newest"] as? Bool ?? true
       let skip = arguments["skip"] as? NSNumber
       let take = arguments["take"] as? NSNumber
       let lightWeight = arguments["lightWeight"] as? Bool
@@ -36,8 +36,8 @@ public class PhotoGalleryPlugin: NSObject, FlutterPlugin {
       ))
     }
     else if(call.method == "getMedium") {
-      let arguments = call.arguments as! Dictionary<String, AnyObject>
-      let mediumId = arguments["mediumId"] as! String
+      guard let arguments = call.arguments as? [String: Any],
+            let mediumId = arguments["mediumId"] as? String else { result(nil); return }
       do {
         let medium = try getMedium(mediumId: mediumId)
         result(medium)
@@ -46,8 +46,8 @@ public class PhotoGalleryPlugin: NSObject, FlutterPlugin {
       }
     }
     else if(call.method == "getThumbnail") {
-      let arguments = call.arguments as! Dictionary<String, AnyObject>
-      let mediumId = arguments["mediumId"] as! String
+      guard let arguments = call.arguments as? [String: Any],
+            let mediumId = arguments["mediumId"] as? String else { result(nil); return }
       let width = arguments["width"] as? NSNumber
       let height = arguments["height"] as? NSNumber
       let highQuality = arguments["highQuality"] as? Bool
@@ -62,10 +62,10 @@ public class PhotoGalleryPlugin: NSObject, FlutterPlugin {
       )
     }
     else if(call.method == "getAlbumThumbnail") {
-      let arguments = call.arguments as! Dictionary<String, AnyObject>
-      let albumId = arguments["albumId"] as! String
+      guard let arguments = call.arguments as? [String: Any],
+            let albumId = arguments["albumId"] as? String else { result(nil); return }
       let mediumType = arguments["mediumType"] as? String
-      let newest = arguments["newest"] as! Bool
+      let newest = arguments["newest"] as? Bool ?? true
       let width = arguments["width"] as? Int
       let height = arguments["height"] as? Int
       let highQuality = arguments["highQuality"] as? Bool
@@ -82,8 +82,8 @@ public class PhotoGalleryPlugin: NSObject, FlutterPlugin {
       )
     }
     else if(call.method == "getFile") {
-      let arguments = call.arguments as! Dictionary<String, AnyObject>
-      let mediumId = arguments["mediumId"] as! String
+      guard let arguments = call.arguments as? [String: Any],
+            let mediumId = arguments["mediumId"] as? String else { result(nil); return }
       let mimeType = arguments["mimeType"] as? String
       getFile(
         mediumId: mediumId,
@@ -94,8 +94,8 @@ public class PhotoGalleryPlugin: NSObject, FlutterPlugin {
       )
     }
     else if(call.method == "deleteMedium") {
-      let arguments = call.arguments as! Dictionary<String, AnyObject>
-      let mediumId = arguments["mediumId"] as! String
+      guard let arguments = call.arguments as? [String: Any],
+            let mediumId = arguments["mediumId"] as? String else { result(nil); return }
       deleteMedium(
         mediumId: mediumId,
         completion: { (success: Bool, error: Error?) -> Void in
@@ -414,8 +414,12 @@ public class PhotoGalleryPlugin: NSObject, FlutterPlugin {
               }
               let fileExt = self.extractFileExtensionFromUTI(uti: assetUTI)
               let filepath = self.exportPathForAsset(asset: asset, ext: fileExt)
-              try! imageData.write(to: filepath, options: .atomic)
-              completion(filepath.absoluteString, nil)
+              do {
+                try imageData.write(to: filepath, options: .atomic)
+                completion(filepath.absoluteString, nil)
+              } catch {
+                completion(nil, error)
+              }
             })
           }
         )
@@ -430,15 +434,18 @@ public class PhotoGalleryPlugin: NSObject, FlutterPlugin {
           options: options,
           resultHandler: { (avAsset, avAudioMix, info) in
             DispatchQueue.main.async(execute: {
+              guard let urlAsset = avAsset as? AVURLAsset else {
+                completion(nil, NSError(domain: "photo_gallery", code: 500, userInfo: nil))
+                return
+              }
               do {
-                let avAsset = avAsset as? AVURLAsset
-                let data = try Data(contentsOf: avAsset!.url)
+                let data = try Data(contentsOf: urlAsset.url)
                 let fileExt = self.extractFileExtensionFromAsset(asset: asset)
                 let filepath = self.exportPathForAsset(asset: asset, ext: fileExt)
-                try! data.write(to: filepath, options: .atomic)
+                try data.write(to: filepath, options: .atomic)
                 completion(filepath.absoluteString, nil)
               } catch {
-                completion(nil, NSError(domain: "photo_gallery", code: 500, userInfo: nil))
+                completion(nil, error)
               }
             })
           }
@@ -450,13 +457,15 @@ public class PhotoGalleryPlugin: NSObject, FlutterPlugin {
   private func cacheImage(asset: PHAsset, data: Data, mimeType: String) -> String? {
     if mimeType == "image/jpeg" {
       let filepath = self.exportPathForAsset(asset: asset, ext: ".jpeg")
-      let uiImage = UIImage(data: data)
-      try! uiImage?.jpegData(compressionQuality: 100)?.write(to: filepath, options: .atomic)
+      guard let uiImage = UIImage(data: data),
+            let bytes = uiImage.jpegData(compressionQuality: 1.0) else { return nil }
+      try? bytes.write(to: filepath, options: .atomic)
       return filepath.absoluteString
     } else if mimeType == "image/png" {
       let filepath = self.exportPathForAsset(asset: asset, ext: ".png")
-      let uiImage = UIImage(data: data)
-      try! uiImage?.pngData()?.write(to: filepath, options: .atomic)
+      guard let uiImage = UIImage(data: data),
+            let bytes = uiImage.pngData() else { return nil }
+      try? bytes.write(to: filepath, options: .atomic)
       return filepath.absoluteString
     } else {
       return nil
@@ -626,7 +635,7 @@ public class PhotoGalleryPlugin: NSObject, FlutterPlugin {
   private func cachePath() -> URL {
     let paths = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)
     let cacheFolder = paths[0].appendingPathComponent("photo_gallery")
-    try! FileManager.default.createDirectory(at: cacheFolder, withIntermediateDirectories: true, attributes: nil)
+    try? FileManager.default.createDirectory(at: cacheFolder, withIntermediateDirectories: true, attributes: nil)
     return cacheFolder
   }
 
