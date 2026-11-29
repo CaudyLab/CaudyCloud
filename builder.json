@@ -1,0 +1,23 @@
+{
+  "project": "CaudyClood",
+  "platform": "ios",
+  "github": {
+    "owner": "CaudyLab",
+    "repo": "CaudyCloud"
+  },
+  "provider": "github",
+  "codemagic": {},
+  "bitrise": {},
+  "ios": {
+    "path": "ios",
+    "bundleId": "com.caudylab.caudyclood",
+    "configuration": "Release"
+  },
+  "flutter": {
+    "version": "3.47.9",
+    "watch": {}
+  },
+  "reactNative": {},
+  "kmp": {},
+  "mobai": {}
+}
