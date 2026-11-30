@@ -138,6 +138,14 @@ class PhotoGallery {
     return File(path);
   }
 
+  /// Chemin direct du fichier vidéo d'origine, sans copie dans le cache.
+  /// Retourne null si le fichier n'est pas accessible (iCloud, etc.).
+  static Future<String?> getVideoPath({required String mediumId}) async {
+    return await _channel.invokeMethod('getVideoPath', {
+      'mediumId': mediumId,
+    }) as String?;
+  }
+
   /// Delete medium by medium id
   /// mediumId: the identifier of medium
   /// mediumType: the type of medium

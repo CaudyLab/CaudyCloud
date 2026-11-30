@@ -93,6 +93,11 @@ public class PhotoGalleryPlugin: NSObject, FlutterPlugin {
         }
       )
     }
+    else if(call.method == "getVideoPath") {
+      guard let arguments = call.arguments as? [String: Any],
+            let mediumId = arguments["mediumId"] as? String else { result(nil); return }
+      getVideoPath(mediumId: mediumId, completion: result)
+    }
     else if(call.method == "deleteMedium") {
       guard let arguments = call.arguments as? [String: Any],
             let mediumId = arguments["mediumId"] as? String else { result(nil); return }
@@ -643,6 +648,36 @@ public class PhotoGalleryPlugin: NSObject, FlutterPlugin {
     let cacheFolder = paths[0].appendingPathComponent("photo_gallery")
     try? FileManager.default.createDirectory(at: cacheFolder, withIntermediateDirectories: true, attributes: nil)
     return cacheFolder
+  }
+
+  /// Renvoie le chemin du fichier vidéo d'origine sans le copier dans le cache.
+  /// Évite de charger une vidéo entière en mémoire avant l'envoi.
+  private func getVideoPath(mediumId: String, completion: @escaping (String?) -> Void) {
+    let fetchOptions = PHFetchOptions()
+    if #available(iOS 9, *) {
+      fetchOptions.fetchLimit = 1
+    }
+    let assets = PHAsset.fetchAssets(withLocalIdentifiers: [mediumId], options: fetchOptions)
+    guard assets.count > 0 else {
+      completion(nil)
+      return
+    }
+    let asset = assets[0]
+    guard asset.mediaType == .video else {
+      completion(nil)
+      return
+    }
+    let options = PHVideoRequestOptions()
+    options.version = .current
+    options.deliveryMode = .fastFormat
+    options.isNetworkAccessAllowed = true
+    PHImageManager.default().requestAVAsset(forVideo: asset, options: options) { avAsset, _, _ in
+      guard let urlAsset = avAsset as? AVURLAsset else {
+        completion(nil)
+        return
+      }
+      completion(urlAsset.url.path)
+    }
   }
 
   private func deleteMedium(mediumId: String, completion: @escaping (Bool, Error?) -> Void) {

@@ -461,9 +461,36 @@ class SyncEngine {
 
   Future<File> _resolveFile(UploadItem item) async {
     if (item.filePath.isNotEmpty) {
-      final file = File(item.filePath);
-      if (await file.exists()) return file;
+      final cached = File(item.filePath);
+      if (await cached.exists()) {
+        try {
+          await cached.length(); // vérifie que le fichier est lisible
+          return cached;
+        } catch (_) {
+          // chemin périmé ou inaccessible : on retombe sur la galerie
+        }
+      }
     }
+
+    // Vidéos : lire le fichier d'origine sans copier toute la vidéo dans le
+    // cache de l'application (opération très coûteuse sur iOS).
+    if (item.isVideo) {
+      final directPath = await gallery.videoPath(item.mediumId);
+      if (directPath != null && directPath.isNotEmpty) {
+        final direct = File(directPath);
+        try {
+          if (await direct.exists()) {
+            await direct.length();
+            item.filePath = directPath;
+            await storage.saveUpload(item);
+            return direct;
+          }
+        } catch (_) {
+          // iCloud ou chemin protégé : on utilisera getFile() ci-dessous.
+        }
+      }
+    }
+
     final file = await PhotoGallery.getFile(
       mediumId: item.mediumId,
       mediumType: item.isVideo ? MediumType.video : MediumType.image,

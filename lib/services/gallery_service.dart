@@ -42,6 +42,10 @@ class GalleryService {
       const EventChannel(AppConfig.galleryEventChannel).receiveBroadcastStream();
 
   /// Supprime définitivement un média de la pellicule (option utilisateur).
+  /// Chemin direct d'une vidéo, sans copie dans le cache de l'application.
+  Future<String?> videoPath(String mediumId) =>
+      PhotoGallery.getVideoPath(mediumId: mediumId);
+
   Future<void> deleteMedium(String mediumId, {bool isVideo = false}) =>
       PhotoGallery.deleteMedium(
         mediumId: mediumId,
