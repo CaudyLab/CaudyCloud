@@ -41,6 +41,13 @@ class GalleryService {
   Stream<dynamic> get changes =>
       const EventChannel(AppConfig.galleryEventChannel).receiveBroadcastStream();
 
+  /// Supprime définitivement un média de la pellicule (option utilisateur).
+  Future<void> deleteMedium(String mediumId, {bool isVideo = false}) =>
+      PhotoGallery.deleteMedium(
+        mediumId: mediumId,
+        mediumType: isVideo ? MediumType.video : MediumType.image,
+      );
+
   /// Ne récupère que les médias concernés par un changement signalé par iOS.
   Future<List<LocalMedia>> mediaByIds(List<String> ids) async {
     final result = <LocalMedia>[];

@@ -8,8 +8,11 @@ class AppConfig {
   static const defaultPort = 8443;
   static const defaultBaseUrl = 'https://192.168.1.10:8443';
 
-  /// Taille d'un morceau envoyé au serveur (2 Mo = sûr en 4G/Wi-Fi).
-  static const chunkSize = 2 * 1024 * 1024;
+  /// Sur le LAN, de gros morceaux réduisent fortement le nombre de requêtes.
+  static const chunkSize = 8 * 1024 * 1024;
+
+  /// En 4G/WAN, on reste prudent (reprise plus fine en cas de coupure).
+  static const remoteChunkSize = 2 * 1024 * 1024;
 
   /// Au-delà de cette taille, le hash est calculé par le serveur
   /// (comportement identique à la PWA officielle).
@@ -31,4 +34,7 @@ class AppConfig {
   static const prefDeviceName = 'cc.deviceName';
   static const prefAutoSync = 'cc.autoSync';
   static const prefLastSync = 'cc.lastSync';
+  static const prefDeleteAfterUpload = 'cc.deleteAfterUpload';
+  static const prefPhotosFirst = 'cc.photosFirst';
+  static const prefFastUpload = 'cc.fastUpload';
 }

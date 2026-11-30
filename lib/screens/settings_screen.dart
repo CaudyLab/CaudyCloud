@@ -15,6 +15,36 @@ class SettingsScreen extends StatefulWidget {
 class _SettingsScreenState extends State<SettingsScreen> {
   bool _syncing = false;
 
+  Future<void> _toggleDelete(bool value) async {
+    if (value) {
+      final confirm = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('Supprimer les médias envoyés ?'),
+          content: const Text(
+            'Chaque photo ou vidéo sera supprimée de la pellicule du '
+            'téléphone dès qu\'elle aura été reçue par le serveur. '
+            'Les fichiers resteront accessibles 30 jours dans « Récemment '
+            'supprimés ». Assurez-vous d\'avoir une sauvegarde.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Annuler'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('Activer'),
+            ),
+          ],
+        ),
+      );
+      if (confirm != true) return;
+    }
+    await widget.engine.setDeleteAfterUpload(value);
+    if (mounted) setState(() {});
+  }
+
   Future<void> _sync() async {
     setState(() => _syncing = true);
     await widget.engine.syncNow();
@@ -112,7 +142,49 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   'dans la pellicule.',
                 ),
                 value: widget.engine.autoSync,
-                onChanged: (value) => widget.engine.setAutoSync(value),
+                onChanged: (value) async {
+                  await widget.engine.setAutoSync(value);
+                  setState(() {});
+                },
+              ),
+              const Divider(height: 1),
+              SwitchListTile(
+                secondary: const Icon(Icons.photo_camera_front_outlined),
+                title: const Text('Photos d\'abord'),
+                subtitle: const Text(
+                  'Envoie toutes les photos avant les vidéos.',
+                ),
+                value: widget.engine.photosFirst,
+                onChanged: (value) async {
+                  await widget.engine.setPhotosFirst(value);
+                  setState(() {});
+                },
+              ),
+              SwitchListTile(
+                secondary: const Icon(Icons.flash_on_outlined),
+                title: const Text('Transfert rapide'),
+                subtitle: const Text(
+                  'Empreinte calculée par le serveur : évite de relire '
+                  'chaque fichier sur le téléphone.',
+                ),
+                value: widget.engine.fastUpload,
+                onChanged: (value) async {
+                  await widget.engine.setFastUpload(value);
+                  setState(() {});
+                },
+              ),
+              SwitchListTile(
+                secondary: Icon(Icons.delete_forever_outlined,
+                    color: Theme.of(context).colorScheme.error),
+                title: Text('Supprimer après transfert',
+                    style: TextStyle(
+                        color: Theme.of(context).colorScheme.error)),
+                subtitle: const Text(
+                  'Efface la photo/vidéo du téléphone une fois envoyée. '
+                  'Action irréversible.',
+                ),
+                value: widget.engine.deleteAfterUpload,
+                onChanged: _toggleDelete,
               ),
               const Divider(height: 1),
               ListTile(

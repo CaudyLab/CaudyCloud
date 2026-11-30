@@ -75,6 +75,9 @@ class SyncEngine {
   bool _permissionGranted = false;
   final Set<String> _pendingChangedIds = <String>{};
   bool autoSync = true;
+  bool deleteAfterUpload = false;
+  bool photosFirst = true;
+  bool fastUpload = true;
 
   SyncEngine({required this.storage, required this.gallery});
 
@@ -89,6 +92,9 @@ class SyncEngine {
   Future<void> init() async {
     await storage.init();
     autoSync = storage.autoSync;
+    deleteAfterUpload = storage.deleteAfterUpload;
+    photosFirst = storage.photosFirst;
+    fastUpload = storage.fastUpload;
     api = ApiClient(
       baseUrl: storage.serverUrl,
       token: storage.token,
@@ -117,6 +123,24 @@ class SyncEngine {
   Future<void> setAutoSync(bool enabled) async {
     autoSync = enabled;
     await storage.setAutoSync(enabled);
+    _emit();
+  }
+
+  Future<void> setDeleteAfterUpload(bool enabled) async {
+    deleteAfterUpload = enabled;
+    await storage.setDeleteAfterUpload(enabled);
+    _emit();
+  }
+
+  Future<void> setPhotosFirst(bool enabled) async {
+    photosFirst = enabled;
+    await storage.setPhotosFirst(enabled);
+    _emit();
+  }
+
+  Future<void> setFastUpload(bool enabled) async {
+    fastUpload = enabled;
+    await storage.setFastUpload(enabled);
     _emit();
   }
 
@@ -187,7 +211,11 @@ class SyncEngine {
       if (autoSync && await _ensureGalleryPermission()) {
         _set(message: 'Recherche des nouvelles photos…');
         await _scanGallery(changedIds: targeted ? changedIds : null);
-        await _processQueue();
+        final uploaded = await _processQueue();
+        if (uploaded) {
+          _set(message: 'Mise à jour du miroir…');
+          await _pullServerPhotos();
+        }
       }
       await storage.setLastSync(DateTime.now());
       _set(message: 'Synchronisé', running: false);
@@ -297,8 +325,19 @@ class SyncEngine {
     }
   }
 
-  Future<void> _processQueue() async {
+  /// Traite la file d'attente. Retourne true si au moins un fichier a été envoyé.
+  Future<bool> _processQueue() async {
     final items = await storage.uploads();
+    if (photosFirst) {
+      // Les photos passent avant les vidéos, même si ces dernières ont été
+      // ajoutées à la file en premier.
+      items.sort((a, b) {
+        final type = (a.isVideo ? 1 : 0).compareTo(b.isVideo ? 1 : 0);
+        return type != 0 ? type : a.createdAt.compareTo(b.createdAt);
+      });
+    }
+    var uploaded = false;
+
     for (final item in items) {
       if (item.status.isFinished) continue;
       try {
@@ -307,14 +346,14 @@ class SyncEngine {
         final size = item.size > 0 ? item.size : await file.length();
         item.size = size;
 
-        if (item.sha256 == null && size <= AppConfig.clientHashLimit) {
+        // Mode rapide : le serveur recalcule toujours le SHA-256 à la
+        // finalisation. On évite ainsi une lecture complète du fichier ici.
+        if (!fastUpload &&
+            item.sha256 == null &&
+            size <= AppConfig.clientHashLimit) {
           item.status = UploadStatus.hashing;
           await storage.saveUpload(item);
           item.sha256 = await _hashFile(file);
-        }
-        if (item.sha256 != null && await api.checkHash(item.sha256!)) {
-          await _markDuplicate(item, null);
-          continue;
         }
 
         _set(message: 'Envoi de ${item.filename}…');
@@ -323,7 +362,7 @@ class SyncEngine {
           size: size,
           sha256: item.sha256,
           mime: item.mime,
-          chunkSize: AppConfig.chunkSize,
+          chunkSize: api.preferredChunkSize,
         );
 
         if (init['duplicate'] == true) {
@@ -334,7 +373,7 @@ class SyncEngine {
         final uploadId = init['upload_id'] as String;
         var received = (init['received'] as num?)?.toInt() ?? 0;
         final chunkSize =
-            (init['chunk_size'] as num?)?.toInt() ?? AppConfig.chunkSize;
+            (init['chunk_size'] as num?)?.toInt() ?? api.preferredChunkSize;
         item.uploadId = uploadId;
         item.received = received;
         item.status = UploadStatus.uploading;
@@ -373,6 +412,7 @@ class SyncEngine {
         }
 
         final completed = await api.completeUpload(uploadId, item.sha256);
+        uploaded = true;
         if (completed['duplicate'] == true) {
           await _markDuplicate(item, completed['photo'] as Map?);
         } else {
@@ -383,17 +423,30 @@ class SyncEngine {
             item.sha256 = photo['sha256'] as String? ?? item.sha256;
           }
           await storage.saveUpload(item);
-          if (item.sha256 != null) {
-            await storage.markSeen(item.mediumId, item.sha256!, item.filename);
-          }
+          await _afterSuccess(item);
         }
-        await _pullServerPhotos();
       } catch (e) {
         item.status = UploadStatus.error;
         item.error = e.toString();
         await storage.saveUpload(item);
       }
     }
+    return uploaded;
+  }
+
+  /// Marque le média comme connu et, si l'option est activée, le supprime de
+  /// la pellicule et de la file locale (le serveur a déjà sa copie).
+  Future<void> _afterSuccess(UploadItem item) async {
+    if (item.sha256 != null) {
+      await storage.markSeen(item.mediumId, item.sha256!, item.filename);
+    }
+    if (!deleteAfterUpload) return;
+    try {
+      await gallery.deleteMedium(item.mediumId, isVideo: item.isVideo);
+    } catch (_) {
+      // Le média a peut-être déjà été supprimé : on nettoie quand même la file.
+    }
+    await storage.deleteUpload(item.id);
   }
 
   Future<void> _markDuplicate(UploadItem item, Map? photo) async {
@@ -403,9 +456,7 @@ class SyncEngine {
       item.sha256 = photo['sha256'] as String? ?? item.sha256;
     }
     await storage.saveUpload(item);
-    if (item.sha256 != null) {
-      await storage.markSeen(item.mediumId, item.sha256!, item.filename);
-    }
+    await _afterSuccess(item);
   }
 
   Future<File> _resolveFile(UploadItem item) async {

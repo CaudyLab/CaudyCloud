@@ -36,6 +36,22 @@ class ApiClient {
 
   void dispose() => _client.close();
 
+  /// Adresse locale : on peut envoyer des morceaux de 8 Mo sans risque.
+  bool get isLan {
+    final host = Uri.tryParse(candidates.isEmpty ? baseUrl : candidates.first)?.host
+        .toLowerCase() ?? '';
+    return host == 'localhost' ||
+        host == '::1' ||
+        host.startsWith('127.') ||
+        host.startsWith('10.') ||
+        host.startsWith('192.168.') ||
+        host.startsWith('169.254.') ||
+        RegExp(r'^172\.(1[6-9]|2\d|3[01])\.').hasMatch(host);
+  }
+
+  int get preferredChunkSize =>
+      isLan ? AppConfig.chunkSize : AppConfig.remoteChunkSize;
+
   List<String> get candidates {
     final seen = <String>{};
     final result = <String>[];

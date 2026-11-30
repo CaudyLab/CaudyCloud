@@ -89,6 +89,11 @@ class StorageService {
   DateTime? get lastSync =>
       DateTime.tryParse(_prefs.getString(AppConfig.prefLastSync) ?? '');
 
+  bool get deleteAfterUpload =>
+      _prefs.getBool(AppConfig.prefDeleteAfterUpload) ?? false;
+  bool get photosFirst => _prefs.getBool(AppConfig.prefPhotosFirst) ?? true;
+  bool get fastUpload => _prefs.getBool(AppConfig.prefFastUpload) ?? true;
+
   Future<void> setPairing({
     required String token,
     required String serverUrl,
@@ -114,6 +119,15 @@ class StorageService {
 
   Future<void> setLastSync(DateTime time) =>
       _prefs.setString(AppConfig.prefLastSync, time.toIso8601String());
+
+  Future<void> setDeleteAfterUpload(bool enabled) =>
+      _prefs.setBool(AppConfig.prefDeleteAfterUpload, enabled);
+
+  Future<void> setPhotosFirst(bool enabled) =>
+      _prefs.setBool(AppConfig.prefPhotosFirst, enabled);
+
+  Future<void> setFastUpload(bool enabled) =>
+      _prefs.setBool(AppConfig.prefFastUpload, enabled);
 
   Future<void> unpair() async {
     await _prefs.remove(AppConfig.prefToken);
