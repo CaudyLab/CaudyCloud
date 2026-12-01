@@ -173,6 +173,28 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   setState(() {});
                 },
               ),
+              ListTile(
+                leading: const Icon(Icons.account_tree_outlined),
+                title: const Text('Envois simultanés'),
+                subtitle: const Text(
+                  'Comme Nextcloud : plusieurs fichiers envoyés en parallèle.',
+                ),
+                trailing: DropdownButton<int>(
+                  value: widget.engine.concurrentUploads,
+                  items: List.generate(
+                    AppConfig.maxConcurrentUploads,
+                    (index) => DropdownMenuItem<int>(
+                      value: index + 1,
+                      child: Text('${index + 1}'),
+                    ),
+                  ),
+                  onChanged: (value) async {
+                    if (value == null) return;
+                    await widget.engine.setConcurrentUploads(value);
+                    if (mounted) setState(() {});
+                  },
+                ),
+              ),
               SwitchListTile(
                 secondary: Icon(Icons.delete_forever_outlined,
                     color: Theme.of(context).colorScheme.error),

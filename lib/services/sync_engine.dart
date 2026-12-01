@@ -78,6 +78,7 @@ class SyncEngine {
   bool deleteAfterUpload = false;
   bool photosFirst = true;
   bool fastUpload = true;
+  int concurrentUploads = AppConfig.defaultConcurrentUploads;
 
   SyncEngine({required this.storage, required this.gallery});
 
@@ -95,6 +96,7 @@ class SyncEngine {
     deleteAfterUpload = storage.deleteAfterUpload;
     photosFirst = storage.photosFirst;
     fastUpload = storage.fastUpload;
+    concurrentUploads = storage.concurrentUploads;
     api = ApiClient(
       baseUrl: storage.serverUrl,
       token: storage.token,
@@ -141,6 +143,12 @@ class SyncEngine {
   Future<void> setFastUpload(bool enabled) async {
     fastUpload = enabled;
     await storage.setFastUpload(enabled);
+    _emit();
+  }
+
+  Future<void> setConcurrentUploads(int count) async {
+    concurrentUploads = count.clamp(1, AppConfig.maxConcurrentUploads);
+    await storage.setConcurrentUploads(concurrentUploads);
     _emit();
   }
 
@@ -325,9 +333,12 @@ class SyncEngine {
     }
   }
 
-  /// Traite la file d'attente. Retourne true si au moins un fichier a été envoyé.
+  /// Traite la file avec plusieurs envois simultanés (principe Nextcloud).
+  /// Retourne true si au moins un fichier a été envoyé.
   Future<bool> _processQueue() async {
-    final items = await storage.uploads();
+    final items = (await storage.uploads())
+        .where((item) => !item.status.isFinished)
+        .toList();
     if (photosFirst) {
       // Les photos passent avant les vidéos, même si ces dernières ont été
       // ajoutées à la file en premier.
@@ -336,102 +347,118 @@ class SyncEngine {
         return type != 0 ? type : a.createdAt.compareTo(b.createdAt);
       });
     }
-    var uploaded = false;
+    if (items.isEmpty) return false;
 
-    for (final item in items) {
-      if (item.status.isFinished) continue;
-      try {
-        _set(message: 'Préparation de ${item.filename}…');
-        final file = await _resolveFile(item);
-        final size = item.size > 0 ? item.size : await file.length();
-        item.size = size;
+    final workerCount = concurrentUploads.clamp(1, AppConfig.maxConcurrentUploads);
+    final workers = List.generate(workerCount, (_) => <UploadItem>[]);
+    for (var i = 0; i < items.length; i++) {
+      workers[i % workerCount].add(items[i]);
+    }
 
-        // Mode rapide : le serveur recalcule toujours le SHA-256 à la
-        // finalisation. On évite ainsi une lecture complète du fichier ici.
-        if (!fastUpload &&
-            item.sha256 == null &&
-            size <= AppConfig.clientHashLimit) {
-          item.status = UploadStatus.hashing;
-          await storage.saveUpload(item);
-          item.sha256 = await _hashFile(file);
-        }
+    final results = await Future.wait(workers.map((batch) async {
+      var any = false;
+      for (final item in batch) {
+        if (await _uploadOne(item)) any = true;
+      }
+      return any;
+    }));
+    return results.any((value) => value);
+  }
 
-        _set(message: 'Envoi de ${item.filename}…');
-        final init = await api.initUpload(
-          filename: item.filename,
-          size: size,
-          sha256: item.sha256,
-          mime: item.mime,
-          chunkSize: api.preferredChunkSize,
-        );
+  /// Envoie un seul fichier. Chaque worker est séquentiel, mais plusieurs
+  /// workers envoient des fichiers différents en parallèle.
+  Future<bool> _uploadOne(UploadItem item) async {
+    try {
+      _set(message: 'Préparation de ${item.filename}…');
+      final file = await _resolveFile(item);
+      final size = item.size > 0 ? item.size : await file.length();
+      item.size = size;
 
-        if (init['duplicate'] == true) {
-          await _markDuplicate(item, init['photo'] as Map?);
-          continue;
-        }
-
-        final uploadId = init['upload_id'] as String;
-        var received = (init['received'] as num?)?.toInt() ?? 0;
-        final chunkSize =
-            (init['chunk_size'] as num?)?.toInt() ?? api.preferredChunkSize;
-        item.uploadId = uploadId;
-        item.received = received;
-        item.status = UploadStatus.uploading;
-        item.error = null;
+      // Mode rapide : le serveur recalcule toujours le SHA-256 à la
+      // finalisation. On évite ainsi une lecture complète du fichier ici.
+      if (!fastUpload &&
+          item.sha256 == null &&
+          size <= AppConfig.clientHashLimit) {
+        item.status = UploadStatus.hashing;
         await storage.saveUpload(item);
+        item.sha256 = await _hashFile(file);
+      }
 
-        var retries = 0;
-        while (received < size) {
-          final end = received + chunkSize > size ? size : received + chunkSize;
-          final bytes = await _readRange(file, received, end);
-          try {
-            final result = await api.uploadChunk(
-              uploadId: uploadId,
-              offset: received,
-              bytes: bytes,
-            );
-            received = (result['received'] as num?)?.toInt() ?? end;
-            retries = 0;
-          } on ApiException catch (e) {
-            final detail = e.detail;
-            if (e.statusCode == 409 &&
-                detail is Map &&
-                detail['received'] is num &&
-                retries < 5) {
-              received = (detail['received'] as num).toInt();
-              item.received = received;
-              await storage.saveUpload(item);
-              retries++;
-              continue;
-            }
-            rethrow;
-          }
-          item.received = received;
-          item.progress = size == 0 ? 1 : received / size;
-          await storage.saveUpload(item);
-        }
+      _set(message: 'Envoi de ${item.filename}…');
+      final init = await api.initUpload(
+        filename: item.filename,
+        size: size,
+        sha256: item.sha256,
+        mime: item.mime,
+        chunkSize: api.preferredChunkSize,
+      );
 
-        final completed = await api.completeUpload(uploadId, item.sha256);
-        uploaded = true;
-        if (completed['duplicate'] == true) {
-          await _markDuplicate(item, completed['photo'] as Map?);
-        } else {
-          item.status = UploadStatus.done;
-          item.progress = 1;
-          final photo = completed['photo'] as Map?;
-          if (photo != null) {
-            item.sha256 = photo['sha256'] as String? ?? item.sha256;
+      if (init['duplicate'] == true) {
+        await _markDuplicate(item, init['photo'] as Map?);
+        return true;
+      }
+
+      final uploadId = init['upload_id'] as String;
+      var received = (init['received'] as num?)?.toInt() ?? 0;
+      final chunkSize =
+          (init['chunk_size'] as num?)?.toInt() ?? api.preferredChunkSize;
+      item.uploadId = uploadId;
+      item.received = received;
+      item.status = UploadStatus.uploading;
+      item.error = null;
+      await storage.saveUpload(item);
+
+      var retries = 0;
+      while (received < size) {
+        final end = received + chunkSize > size ? size : received + chunkSize;
+        final bytes = await _readRange(file, received, end);
+        try {
+          final result = await api.uploadChunk(
+            uploadId: uploadId,
+            offset: received,
+            bytes: bytes,
+          );
+          received = (result['received'] as num?)?.toInt() ?? end;
+          retries = 0;
+        } on ApiException catch (e) {
+          final detail = e.detail;
+          if (e.statusCode == 409 &&
+              detail is Map &&
+              detail['received'] is num &&
+              retries < 5) {
+            received = (detail['received'] as num).toInt();
+            item.received = received;
+            await storage.saveUpload(item);
+            retries++;
+            continue;
           }
-          await storage.saveUpload(item);
-          await _afterSuccess(item);
+          rethrow;
         }
-      } catch (e) {
-        item.status = UploadStatus.error;
-        item.error = e.toString();
+        item.received = received;
+        item.progress = size == 0 ? 1 : received / size;
         await storage.saveUpload(item);
       }
+
+      final completed = await api.completeUpload(uploadId, item.sha256);
+      if (completed['duplicate'] == true) {
+        await _markDuplicate(item, completed['photo'] as Map?);
+      } else {
+        item.status = UploadStatus.done;
+        item.progress = 1;
+        final photo = completed['photo'] as Map?;
+        if (photo != null) {
+          item.sha256 = photo['sha256'] as String? ?? item.sha256;
+        }
+        await storage.saveUpload(item);
+        await _afterSuccess(item);
+      }
+      return true;
+    } catch (e) {
+      item.status = UploadStatus.error;
+      item.error = e.toString();
+      await storage.saveUpload(item);
+      return false;
     }
-    return uploaded;
   }
 
   /// Marque le média comme connu et, si l'option est activée, le supprime de

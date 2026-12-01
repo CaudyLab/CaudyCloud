@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:path_provider/path_provider.dart';
@@ -13,6 +14,22 @@ import '../models/upload_item.dart';
 class StorageService {
   late final SharedPreferences _prefs;
   Database? _db;
+
+  /// Les envois parallèles écrivent tous dans la même base : on sérialise les
+  /// écritures pour éviter les conflits SQLITE_BUSY.
+  Future<void> _lastWrite = Future.value();
+
+  Future<T> _serialized<T>(Future<T> Function() action) async {
+    final previous = _lastWrite;
+    final completer = Completer<void>();
+    _lastWrite = completer.future;
+    await previous;
+    try {
+      return await action();
+    } finally {
+      if (!completer.isCompleted) completer.complete();
+    }
+  }
 
   Future<void> init() async {
     _prefs = await SharedPreferences.getInstance();
@@ -93,6 +110,9 @@ class StorageService {
       _prefs.getBool(AppConfig.prefDeleteAfterUpload) ?? false;
   bool get photosFirst => _prefs.getBool(AppConfig.prefPhotosFirst) ?? true;
   bool get fastUpload => _prefs.getBool(AppConfig.prefFastUpload) ?? true;
+  int get concurrentUploads =>
+      _prefs.getInt(AppConfig.prefConcurrentUploads) ??
+      AppConfig.defaultConcurrentUploads;
 
   Future<void> setPairing({
     required String token,
@@ -129,6 +149,9 @@ class StorageService {
   Future<void> setFastUpload(bool enabled) =>
       _prefs.setBool(AppConfig.prefFastUpload, enabled);
 
+  Future<void> setConcurrentUploads(int count) =>
+      _prefs.setInt(AppConfig.prefConcurrentUploads, count);
+
   Future<void> unpair() async {
     await _prefs.remove(AppConfig.prefToken);
     await _prefs.remove(AppConfig.prefDeviceName);
@@ -141,15 +164,16 @@ class StorageService {
 
   // ---------- Miroir de la base du serveur ----------
 
-  Future<void> replacePhotos(List<ServerPhoto> photos) async {
-    final db = await database();
-    final batch = db.batch();
-    batch.delete('photos');
-    for (final photo in photos) {
-      batch.insert('photos', photo.toMap());
-    }
-    await batch.commit(noResult: true);
-  }
+  Future<void> replacePhotos(List<ServerPhoto> photos) =>
+      _serialized(() async {
+        final db = await database();
+        final batch = db.batch();
+        batch.delete('photos');
+        for (final photo in photos) {
+          batch.insert('photos', photo.toMap());
+        }
+        await batch.commit(noResult: true);
+      });
 
   Future<List<ServerPhoto>> photos() async {
     final db = await database();
@@ -159,14 +183,15 @@ class StorageService {
 
   // ---------- File d'envoi ----------
 
-  Future<void> saveUpload(UploadItem item) async {
-    final db = await database();
-    await db.insert(
-      'uploads',
-      item.toMap(),
-      conflictAlgorithm: ConflictAlgorithm.replace,
-    );
-  }
+  Future<void> saveUpload(UploadItem item) =>
+      _serialized(() async {
+        final db = await database();
+        await db.insert(
+          'uploads',
+          item.toMap(),
+          conflictAlgorithm: ConflictAlgorithm.replace,
+        );
+      });
 
   Future<List<UploadItem>> uploads() async {
     final db = await database();
@@ -174,10 +199,10 @@ class StorageService {
     return rows.map(UploadItem.fromMap).toList();
   }
 
-  Future<void> deleteUpload(String id) async {
-    final db = await database();
-    await db.delete('uploads', where: 'id = ?', whereArgs: [id]);
-  }
+  Future<void> deleteUpload(String id) => _serialized(() async {
+        final db = await database();
+        await db.delete('uploads', where: 'id = ?', whereArgs: [id]);
+      });
 
   Future<void> clearFinishedUploads() async {
     final db = await database();
@@ -204,17 +229,18 @@ class StorageService {
     return rows.isNotEmpty;
   }
 
-  Future<void> markSeen(String mediumId, String sha256, String filename) async {
-    final db = await database();
-    await db.insert(
-      'seen_media',
-      {
-        'medium_id': mediumId,
-        'sha256': sha256,
-        'filename': filename,
-        'synced_at': DateTime.now().toIso8601String(),
-      },
-      conflictAlgorithm: ConflictAlgorithm.replace,
-    );
-  }
+  Future<void> markSeen(String mediumId, String sha256, String filename) =>
+      _serialized(() async {
+        final db = await database();
+        await db.insert(
+          'seen_media',
+          {
+            'medium_id': mediumId,
+            'sha256': sha256,
+            'filename': filename,
+            'synced_at': DateTime.now().toIso8601String(),
+          },
+          conflictAlgorithm: ConflictAlgorithm.replace,
+        );
+      });
 }

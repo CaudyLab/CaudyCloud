@@ -25,6 +25,10 @@ class AppConfig {
   static const requestTimeout = Duration(seconds: 25);
   static const syncInterval = Duration(seconds: 30);
   static const maxEndpoints = 10;
+
+  /// Comme l'app iOS Nextcloud : plusieurs fichiers envoyés en parallèle.
+  static const maxConcurrentUploads = 5;
+  static const defaultConcurrentUploads = 5;
   static const maxGalleryItems = 200;
   static const maxServerPages = 100;
 
@@ -37,4 +41,5 @@ class AppConfig {
   static const prefDeleteAfterUpload = 'cc.deleteAfterUpload';
   static const prefPhotosFirst = 'cc.photosFirst';
   static const prefFastUpload = 'cc.fastUpload';
+  static const prefConcurrentUploads = 'cc.concurrentUploads';
 }
