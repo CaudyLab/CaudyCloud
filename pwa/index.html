@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="fr" data-theme="auto">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#2563eb">
+  <meta name="color-scheme" content="light dark">
+  <meta name="description" content="CaudyClood — sauvegardez les photos de votre téléphone sur votre serveur personnel.">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="CaudyClood">
+  <meta name="mobile-web-app-capable" content="yes">
+  <link rel="manifest" href="./manifest.json">
+  <link rel="apple-touch-icon" href="./icons/icon-192.png">
+  <link rel="icon" href="./icons/icon-192.png">
+  <link rel="stylesheet" href="./styles.css">
+  <title>CaudyClood</title>
+</head>
+<body>
+<div class="pwa-shell">
+
+  <!-- Écran de connexion / appairage -->
+  <section class="onboarding" id="onboarding">
+    <div class="onboarding-head">
+      <div class="logo-badge">
+        <svg viewBox="0 0 48 48" aria-hidden="true"><path d="M13 34h22a8 8 0 0 0 1.2-15.9A12 12 0 0 0 12.8 21 7 7 0 0 0 13 34Z" fill="currentColor"/><circle cx="33" cy="14" r="5" fill="#facc15"/></svg>
+      </div>
+      <p class="eyebrow">Sauvegarde personnelle</p>
+      <h1>CaudyClood</h1>
+      <p class="lead">Connectez ce téléphone à votre serveur pour sauvegarder vos photos en un geste.</p>
+    </div>
+
+    <div class="onboarding-card">
+      <div class="segmented" role="tablist">
+        <button class="seg-btn active" data-pane="scan" type="button" role="tab">Scanner le QR</button>
+        <button class="seg-btn" data-pane="manual" type="button" role="tab">Saisie manuelle</button>
+      </div>
+
+      <div class="pane active" id="pane-scan">
+        <div class="scanner" id="scanner">
+          <video id="scanVideo" playsinline muted></video>
+          <div class="scan-frame" aria-hidden="true"></div>
+          <div class="scanner-placeholder" id="scannerPlaceholder">
+            <span>▣</span>
+            <p>La caméra s'active ici</p>
+          </div>
+        </div>
+        <p class="scan-hint" id="scanHint">Scannez le QR code affiché dans Paramètres → Appareils sur le serveur.</p>
+        <div class="scan-actions">
+          <button class="btn btn-primary btn-block" id="startScan" type="button">Activer la caméra</button>
+          <button class="btn btn-ghost btn-block" id="stopScan" type="button" hidden>Arrêter la caméra</button>
+        </div>
+        <p class="switch-line">Pas de caméra ? <button type="button" class="text-btn" data-switch-manual>Utiliser la saisie manuelle</button></p>
+      </div>
+
+      <form class="pane" id="pane-manual">
+        <label class="field">
+          <span>Adresse du serveur</span>
+          <input id="serverUrl" type="url" inputmode="url" autocomplete="url" placeholder="https://192.168.1.10:8443" required>
+          <small>Adresse affichée dans Paramètres → Général.</small>
+        </label>
+        <label class="field">
+          <span>Jeton d'appairage</span>
+          <input id="deviceToken" type="text" autocomplete="off" spellcheck="false" placeholder="Collez le jeton fourni par le serveur" required>
+        </label>
+        <div class="form-error" id="onboardError" hidden></div>
+        <button class="btn btn-primary btn-block" id="connectBtn" type="submit">Tester et connecter</button>
+        <p class="switch-line">Vous avez un QR code ? <button type="button" class="text-btn" data-switch-scan>Scanner le QR</button></p>
+      </form>
+
+      <div class="onboarding-note">
+        <strong>Vos photos restent chez vous.</strong>
+        <p>Aucun cloud tiers, aucun compte externe. Le serveur doit être accessible depuis le téléphone.</p>
+      </div>
+    </div>
+    <p class="onboarding-foot">CaudyClood · sauvegarde auto-hébergée</p>
+  </section>
+
+  <!-- Application principale -->
+  <section class="app" id="mainApp" hidden>
+    <header class="app-header">
+      <div class="app-identity">
+        <div class="logo-mini">
+          <svg viewBox="0 0 48 48" aria-hidden="true"><path d="M13 34h22a8 8 0 0 0 1.2-15.9A12 12 0 0 0 12.8 21 7 7 0 0 0 13 34Z" fill="currentColor"/><circle cx="33" cy="14" r="5" fill="#facc15"/></svg>
+        </div>
+        <div>
+          <strong id="headerServer">CaudyClood</strong>
+          <span id="headerDevice" class="muted">Appareil connecté</span>
+        </div>
+      </div>
+      <div class="header-status">
+        <span class="conn-dot" id="connDot"></span>
+        <span id="connLabel">Connexion…</span>
+      </div>
+    </header>
+
+    <main class="app-main">
+      <!-- Envoi -->
+      <section class="view active" id="view-upload">
+        <div class="storage-card">
+          <div class="storage-top">
+            <div>
+              <span class="card-label">Sauvegarde</span>
+              <strong id="uploadStat">0 photo envoyée</strong>
+            </div>
+            <button class="icon-btn" id="refreshStats" type="button" title="Rafraîchir">↻</button>
+          </div>
+          <div class="storage-bar"><span id="storageBar"></span></div>
+          <div class="storage-meta">
+            <span id="storageText">Espace utilisé : —</span>
+            <span id="storagePercent"></span>
+          </div>
+        </div>
+
+        <div class="drop-zone" id="dropZone">
+          <div class="drop-icon">＋</div>
+          <h2>Ajouter des photos</h2>
+          <p>Sélectionnez des photos ou vidéos de votre galerie.</p>
+          <button class="btn btn-primary" id="pickFiles" type="button">Choisir dans la galerie</button>
+          <input id="fileInput" type="file" accept="image/*,video/*" multiple hidden>
+          <small>Les doublons sont détectés automatiquement (SHA-256).</small>
+        </div>
+
+        <div class="queue-head">
+          <div>
+            <h2>File d'envoi</h2>
+            <p class="muted" id="queueSummary">Aucun fichier en attente</p>
+          </div>
+          <label class="switch">
+            <input id="autoSync" type="checkbox" checked>
+            <span class="switch-track"></span>
+            <span class="switch-label">Auto</span>
+          </label>
+        </div>
+        <div class="overall-progress" id="overallProgress" hidden>
+          <div class="overall-bar"><span id="overallBar"></span></div>
+          <span id="overallText">0 %</span>
+        </div>
+        <div class="queue-list" id="queueList">
+          <div class="empty-state">Ajoutez des photos pour commencer.</div>
+        </div>
+        <div class="queue-actions">
+          <button class="btn btn-primary" id="sendNow" type="button" disabled>Envoyer maintenant</button>
+          <button class="btn btn-ghost" id="clearDone" type="button" hidden>Nettoyer les terminés</button>
+        </div>
+      </section>
+
+      <!-- Historique -->
+      <section class="view" id="view-history">
+        <div class="section-head">
+          <div><h2>Historique</h2><p class="muted">Photos synchronisées sur le serveur</p></div>
+          <button class="icon-btn" id="refreshHistory" type="button" title="Rafraîchir">↻</button>
+        </div>
+        <div class="history-filters">
+          <input id="historySearch" type="search" placeholder="Rechercher un fichier…">
+          <select id="historyMedia"><option value="">Tout</option><option value="image">Photos</option><option value="video">Vidéos</option></select>
+        </div>
+        <div class="history-list" id="historyList">
+          <div class="empty-state">Chargement de l'historique…</div>
+        </div>
+        <div class="history-more"><button class="btn btn-ghost" id="historyMore" type="button" hidden>Charger plus</button></div>
+      </section>
+
+      <!-- Réglages -->
+      <section class="view" id="view-settings">
+        <div class="section-head"><div><h2>Réglages</h2><p class="muted">Connexion et préférences</p></div></div>
+
+        <div class="settings-card">
+          <h3>Serveur</h3>
+          <dl class="info-list">
+            <dt>Adresse</dt><dd id="settingsServer">—</dd>
+            <dt>Adresses de secours</dt><dd id="settingsAltUrls">—</dd>
+            <dt>Appareil</dt><dd id="settingsDevice">—</dd>
+            <dt>Jeton</dt><dd id="settingsToken">—</dd>
+            <dt>Quota</dt><dd id="settingsQuota">—</dd>
+          </dl>
+          <div class="settings-actions">
+            <button class="btn btn-ghost" id="testConnection" type="button">Tester la connexion</button>
+            <button class="btn btn-ghost" id="syncNow" type="button">Synchroniser</button>
+          </div>
+        </div>
+
+        <div class="settings-card">
+          <h3>Sauvegarde automatique</h3>
+          <label class="row-switch">
+            <span><strong>Envoyer automatiquement</strong><small>Dès que le réseau revient, la file est envoyée.</small></span>
+            <span class="switch"><input id="autoSyncSettings" type="checkbox" checked><span class="switch-track"></span></span>
+          </label>
+          <div class="row-switch" id="folderWatchRow" hidden>
+            <span><strong>Surveiller un dossier</strong><small>Ajoute automatiquement les nouvelles photos d'un dossier (navigateur compatible).</small></span>
+            <button class="btn btn-ghost" id="chooseFolder" type="button">Choisir</button>
+          </div>
+          <p class="muted small" id="folderWatchStatus"></p>
+        </div>
+
+        <div class="settings-card">
+          <h3>Application</h3>
+          <div class="row-switch">
+            <span><strong>Installer l'application</strong><small>Ajoutez CaudyClood à l'écran d'accueil.</small></span>
+            <button class="btn btn-ghost" id="installApp" type="button" hidden>Installer</button>
+          </div>
+          <div class="row-switch">
+            <span><strong>Thème</strong><small>Clair, sombre ou automatique.</small></span>
+            <select id="themeSelect" class="mini-select"><option value="auto">Auto</option><option value="light">Clair</option><option value="dark">Sombre</option></select>
+          </div>
+          <div class="row-switch">
+            <span><strong>Version</strong><small>CaudyClood PWA</small></span>
+            <span class="muted" id="appVersion">1.0.0</span>
+          </div>
+          <div class="settings-actions">
+            <button class="btn btn-danger" id="disconnect" type="button">Déconnecter cet appareil</button>
+          </div>
+        </div>
+
+        <div class="settings-card">
+          <h3>À propos</h3>
+          <p class="muted small">CaudyClood est un serveur de sauvegarde de photos auto-hébergé. Les fichiers sont classés par appareil, année et mois. Aucune donnée n'est envoyée à un service tiers.</p>
+          <p class="muted small">Astuce : sur iPhone, utilisez Safari → Partager → « Sur l'écran d'accueil ». Sur Android, Chrome → menu → « Installer l'application ».</p>
+        </div>
+      </section>
+    </main>
+
+    <nav class="tabbar" aria-label="Navigation">
+      <button class="tab active" data-view="upload" type="button"><span>＋</span>Envoyer</button>
+      <button class="tab" data-view="history" type="button"><span>☰</span>Historique</button>
+      <button class="tab" data-view="settings" type="button"><span>⚙</span>Réglages</button>
+    </nav>
+  </section>
+
+  <div class="toast-stack" id="toasts" aria-live="polite"></div>
+  <div class="install-banner" id="installBanner" hidden>
+    <div><strong>Installer CaudyClood</strong><small>Accès rapide depuis l'écran d'accueil</small></div>
+    <button class="btn btn-primary btn-small" id="installBannerBtn" type="button">Installer</button>
+    <button class="icon-btn" id="installBannerClose" type="button" aria-label="Fermer">✕</button>
+  </div>
+</div>
+
+<script src="./jsqr.min.js" defer></script>
+<script src="./app.js" defer></script>
+</body>
+</html>

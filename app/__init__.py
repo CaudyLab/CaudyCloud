@@ -1,0 +1,1 @@
+"""CaudyClood - serveur de synchronisation de photos."""

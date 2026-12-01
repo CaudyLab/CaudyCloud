@@ -1,0 +1,175 @@
+{% extends "base.html" %}
+{% block title %}Paramètres{% endblock %}
+{% block page_title %}Paramètres{% endblock %}
+{% block page_subtitle %}Configurez le serveur, les appareils et la sécurité{% endblock %}
+{% block topbar_actions %}
+  <button class="btn btn-ghost" id="refreshSettings" type="button">Actualiser</button>
+{% endblock %}
+
+{% block content %}
+<div class="settings-layout">
+  <nav class="settings-tabs" aria-label="Sections des paramètres">
+    <button class="settings-tab active" data-tab="general" type="button">Général</button>
+    <button class="settings-tab" data-tab="devices" type="button">Appareils</button>
+    <button class="settings-tab" data-tab="users" type="button">Utilisateurs</button>
+    <button class="settings-tab" data-tab="security" type="button">Sécurité</button>
+    <button class="settings-tab" data-tab="logs" type="button">Journal</button>
+  </nav>
+
+  <div class="settings-content">
+    <section class="settings-section active" id="tab-general">
+      <div class="panel">
+        <header class="panel-head"><div><h2>Serveur</h2><p class="muted">Identité, réseau et stockage</p></div></header>
+        <form id="generalForm" class="form-grid">
+          <label class="field"><span>Nom du serveur</span><input id="setServerName" name="server_name" type="text" required></label>
+          <label class="field"><span>Port</span><input id="setPort" name="port" type="number" min="1" max="65535" required></label>
+          <label class="field"><span>Adresse d'écoute</span><input id="setHost" name="host" type="text" placeholder="0.0.0.0"></label>
+          <label class="field"><span>Quota par appareil (Go, 0 = illimité)</span><input id="setQuota" name="quota_per_device_gb" type="number" min="0" step="0.1"></label>
+          <label class="field span-2"><span>Dossier racine des photos</span><input id="setRootDir" name="root_dir" type="text" required></label>
+          <label class="check span-2"><input id="setAutoOpen" name="auto_open_browser" type="checkbox"><span>Ouvrir l'interface dans le navigateur au démarrage</span></label>
+
+          <div class="form-divider span-2"><span>HTTPS</span></div>
+          <label class="check span-2"><input id="setHttps" name="https_enabled" type="checkbox"><span>Activer HTTPS</span></label>
+          <label class="field"><span>Mode de certificat</span>
+            <select id="setTlsMode" name="tls_mode">
+              <option value="selfsigned">Auto-signé (généré automatiquement)</option>
+              <option value="custom">Certificat personnalisé / Let's Encrypt</option>
+              <option value="cloudflare">Cloudflare Tunnel</option>
+            </select>
+          </label>
+          <div class="field-note span-2" id="tlsHelp">Le certificat auto-signé est généré au premier démarrage. Il faudra accepter l'avertissement sur les téléphones.</div>
+          <label class="field"><span>Fichier certificat (.pem/.crt)</span><input id="setCertFile" name="cert_file" type="text" placeholder="C:\chemin\fullchain.pem"></label>
+          <label class="field"><span>Fichier clé privée (.pem/.key)</span><input id="setKeyFile" name="key_file" type="text" placeholder="C:\chemin\privkey.pem"></label>
+
+          <div class="form-divider span-2"><span>Accès depuis Internet</span></div>
+          <label class="check span-2"><input id="setUpnp" name="upnp_enabled" type="checkbox"><span>Ouvrir automatiquement le port via UPnP</span></label>
+          <label class="field"><span>Port externe UPnP (0 = même port)</span><input id="setUpnpPort" name="upnp_external_port" type="number" min="0" max="65535"></label>
+          <div class="field-note" id="upnpHelp">Si l'ouverture automatique échoue, configurez une redirection de port sur votre box.</div>
+          <label class="check span-2"><input id="setCloudflare" name="cloudflare_enabled" type="checkbox"><span>Activer Cloudflare Tunnel (cloudflared requis)</span></label>
+          <label class="field"><span>Jeton Cloudflare Tunnel</span><input id="setCloudflareToken" name="cloudflare_token" type="password" autocomplete="new-password" placeholder="Laisser vide pour conserver"></label>
+          <label class="field"><span>Nom d'hôte public Cloudflare</span><input id="setCloudflareHostname" name="cloudflare_hostname" type="text" placeholder="photos.example.com"></label>
+
+          <div class="form-actions span-2">
+            <button class="btn btn-primary" type="submit" id="saveGeneral">Enregistrer</button>
+            <span class="muted" id="generalStatus"></span>
+          </div>
+        </form>
+      </div>
+
+      <div class="panel">
+        <header class="panel-head"><div><h2>État du serveur</h2><p class="muted">Diagnostic réseau et stockage</p></div>
+          <button class="btn btn-ghost" id="reloadStatus" type="button">Rafraîchir</button>
+        </header>
+        <div class="system-status" id="systemStatus"><div class="empty-state">Chargement…</div></div>
+        <div class="button-row">
+          <button class="btn btn-ghost" id="restartServer" type="button">Redémarrer le serveur</button>
+          <button class="btn btn-ghost" id="regenCert" type="button">Régénérer le certificat</button>
+          <button class="btn btn-ghost" id="retryUpnp" type="button">Réessayer UPnP</button>
+          <button class="btn btn-ghost" id="startCloudflare" type="button">Démarrer Cloudflare</button>
+          <button class="btn btn-ghost" id="stopCloudflare" type="button">Arrêter Cloudflare</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="settings-section" id="tab-devices">
+      <div class="panel">
+        <header class="panel-head">
+          <div><h2>Appareils appairés</h2><p class="muted">Chaque appareil possède son jeton et son dossier</p></div>
+          <button class="btn btn-primary" id="addDeviceBtn" type="button">Ajouter un appareil</button>
+        </header>
+        <div class="device-admin-list" id="deviceAdminList"><div class="empty-state">Chargement…</div></div>
+      </div>
+
+      <div class="panel" id="pairingPanel" hidden>
+        <header class="panel-head"><div><h2>Appairage</h2><p class="muted">Scannez ce QR code avec l'application mobile</p></div>
+          <button class="icon-btn" id="closePairing" type="button" aria-label="Fermer">✕</button>
+        </header>
+        <div class="pairing-box">
+          <img id="pairingQr" alt="QR code d'appairage" width="260" height="260">
+          <div class="pairing-details">
+            <p class="muted">Ce jeton ne sera plus affiché ensuite. Copiez-le maintenant.</p>
+            <label class="field"><span>Jeton d'appareil</span><div class="copy-row"><input id="pairingToken" type="text" readonly><button class="btn btn-ghost" id="copyToken" type="button">Copier</button></div></label>
+            <label class="field"><span>Lien d'appairage</span><div class="copy-row"><input id="pairingUrl" type="text" readonly><button class="btn btn-ghost" id="copyPairingUrl" type="button">Copier</button></div></label>
+            <p class="muted">Ou ouvrez l'application mobile et saisissez l'adresse du serveur + le jeton.</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <header class="panel-head"><div><h2>Application mobile (PWA)</h2><p class="muted">Installez l'application depuis le navigateur du téléphone</p></div></header>
+        <div class="pwa-box">
+          <img id="pwaQr" alt="QR code de l'application mobile" width="180" height="180" hidden>
+          <div>
+            <p>Ouvrez <code id="pwaLinkText">/pwa/</code> sur le téléphone, puis « Ajouter à l'écran d'accueil ».</p>
+            <p class="muted">Android : Chrome → menu → Installer l'application. iPhone : Safari → Partager → Sur l'écran d'accueil.</p>
+            <button class="btn btn-ghost" id="showPwaQr" type="button">Afficher le QR code</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="settings-section" id="tab-users">
+      <div class="panel">
+        <header class="panel-head"><div><h2>Utilisateurs</h2><p class="muted">Comptes autorisés à administrer le serveur</p></div></header>
+        <form id="userForm" class="inline-form">
+          <label class="field"><span>Nom d'utilisateur</span><input id="newUsername" type="text" required minlength="2" maxlength="64"></label>
+          <label class="field"><span>Mot de passe</span><input id="newUserPassword" type="password" required minlength="4"></label>
+          <label class="check"><input id="newUserAdmin" type="checkbox"><span>Administrateur</span></label>
+          <button class="btn btn-primary" type="submit">Créer</button>
+        </form>
+        <div class="user-list" id="userList"><div class="empty-state">Chargement…</div></div>
+      </div>
+    </section>
+
+    <section class="settings-section" id="tab-security">
+      <div class="panel">
+        <header class="panel-head"><div><h2>Mon mot de passe</h2><p class="muted">Modifiez le mot de passe de votre compte</p></div></header>
+        <form id="passwordForm" class="form-grid">
+          <label class="field span-2"><span>Mot de passe actuel</span><input id="currentPassword" type="password" autocomplete="current-password" required></label>
+          <label class="field"><span>Nouveau mot de passe</span><input id="newPassword" type="password" autocomplete="new-password" required minlength="4"></label>
+          <label class="field"><span>Confirmation</span><input id="confirmPassword" type="password" autocomplete="new-password" required minlength="4"></label>
+          <div class="form-actions span-2"><button class="btn btn-primary" type="submit">Modifier le mot de passe</button></div>
+        </form>
+      </div>
+      <div class="panel">
+        <header class="panel-head"><div><h2>Sécurité du serveur</h2><p class="muted">Certificat et bonnes pratiques</p></div></header>
+        <div class="security-notes">
+          <div class="note-item"><strong>Certificat</strong><p id="certSummary">Chargement…</p></div>
+          <div class="note-item"><strong>Recommandations</strong><p>Changez le mot de passe admin par défaut, utilisez HTTPS, révoquez les appareils perdus et sauvegardez régulièrement le dossier racine.</p></div>
+          <div class="note-item"><strong>Pare-feu Windows</strong><p id="firewallHelp">—</p></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="settings-section" id="tab-logs">
+      <div class="panel">
+        <header class="panel-head"><div><h2>Journal des événements</h2><p class="muted">Activité récente du serveur</p></div>
+          <div class="filter-inline">
+            <select id="logLevel"><option value="">Tous les niveaux</option><option value="info">Info</option><option value="warning">Avertissement</option><option value="error">Erreur</option></select>
+            <select id="logCategory"><option value="">Toutes les catégories</option><option value="auth">Authentification</option><option value="devices">Appareils</option><option value="upload">Envois</option><option value="photos">Photos</option><option value="settings">Paramètres</option><option value="security">Sécurité</option><option value="users">Utilisateurs</option><option value="system">Système</option></select>
+            <button class="btn btn-ghost" id="refreshLogs" type="button">Filtrer</button>
+          </div>
+        </header>
+        <div class="log-list" id="logList"><div class="empty-state">Chargement…</div></div>
+      </div>
+    </section>
+  </div>
+</div>
+
+<div class="modal" id="deviceModal" hidden>
+  <div class="modal-backdrop" data-close-modal></div>
+  <div class="modal-dialog" role="dialog" aria-modal="true" aria-labelledby="deviceModalTitle">
+    <header class="modal-head"><h2 id="deviceModalTitle">Ajouter un appareil</h2><button class="icon-btn" type="button" data-close-modal aria-label="Fermer">✕</button></header>
+    <form id="deviceForm" class="form-grid">
+      <input type="hidden" id="deviceId">
+      <label class="field span-2"><span>Nom de l'appareil</span><input id="deviceName" type="text" required maxlength="128" placeholder="Téléphone de Camille"></label>
+      <label class="field span-2"><span>Dossier de destination</span><input id="deviceFolder" type="text" maxlength="128" placeholder="Laisser vide pour utiliser le nom"><small class="hint">Les fichiers iront dans &lt;racine&gt;/&lt;dossier&gt;/&lt;année&gt;/&lt;mois&gt;/</small></label>
+      <label class="field"><span>Type</span><select id="devicePlatform"><option value="phone">Téléphone</option><option value="tablet">Tablette</option><option value="pc">PC</option><option value="other">Autre</option></select></label>
+      <label class="field"><span>Quota (Go, vide = global)</span><input id="deviceQuota" type="number" min="0" step="0.1"></label>
+      <div class="form-actions span-2"><button class="btn btn-primary" type="submit" id="deviceSubmit">Créer l'appareil</button><button class="btn btn-ghost" type="button" data-close-modal>Annuler</button></div>
+    </form>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}<script src="/static/js/settings.js"></script>{% endblock %}

@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="fr" data-theme="auto">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>{% block title %}{{ server_name }}{% endblock %} · CaudyClood</title>
+  <link rel="icon" href="/favicon.ico">
+  <link rel="stylesheet" href="/static/css/style.css">
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem("cc-theme") || "auto";
+        var dark = saved === "dark" || (saved === "auto" && window.matchMedia("(prefers-color-scheme: dark)").matches);
+        document.documentElement.dataset.theme = dark ? "dark" : "light";
+        document.documentElement.dataset.themeMode = saved;
+      } catch (e) {}
+    })();
+  </script>
+</head>
+<body>
+<div class="app-shell">
+  <aside class="sidebar" id="sidebar">
+    <a class="brand" href="/" aria-label="Accueil CaudyClood">
+      <span class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 48 48" role="img"><path d="M13 34h22a8 8 0 0 0 1.2-15.9A12 12 0 0 0 12.8 21 7 7 0 0 0 13 34Z" fill="currentColor"/><circle cx="33" cy="14" r="5" fill="#facc15"/></svg>
+      </span>
+      <span class="brand-text"><strong>{{ server_name }}</strong><small>Sauvegarde photos</small></span>
+    </a>
+
+    <nav class="nav" aria-label="Navigation principale">
+      <a class="nav-link {% if page == 'dashboard' %}active{% endif %}" href="/">
+        <span class="nav-icon">▦</span><span>Tableau de bord</span>
+      </a>
+      <a class="nav-link {% if page == 'gallery' %}active{% endif %}" href="/gallery">
+        <span class="nav-icon">▣</span><span>Galerie</span>
+      </a>
+      {% if is_admin %}
+      <a class="nav-link {% if page == 'settings' %}active{% endif %}" href="/settings">
+        <span class="nav-icon">⚙</span><span>Paramètres</span>
+      </a>
+      {% endif %}
+      <a class="nav-link" href="/pwa/" target="_blank" rel="noopener">
+        <span class="nav-icon">▤</span><span>Application mobile</span>
+      </a>
+    </nav>
+
+    <div class="sidebar-footer">
+      <div class="user-chip">
+        <span class="avatar">{{ (user.username[0] if user else '?')|upper }}</span>
+        <span class="user-meta"><strong>{{ user.username if user else 'Invité' }}</strong><small>{{ 'Administrateur' if is_admin else 'Utilisateur' }}</small></span>
+      </div>
+      <div class="sidebar-actions">
+        <button class="icon-btn" id="themeToggle" type="button" title="Changer de thème" aria-label="Changer de thème">◐</button>
+        <button class="icon-btn" id="logoutBtn" type="button" title="Se déconnecter" aria-label="Se déconnecter">⏻</button>
+      </div>
+      <p class="version">v{{ version }} · {% if https %}HTTPS{% else %}HTTP{% endif %}</p>
+    </div>
+  </aside>
+
+  <div class="main-column">
+    <header class="topbar">
+      <button class="icon-btn menu-btn" id="menuToggle" type="button" aria-label="Ouvrir le menu">☰</button>
+      <div class="topbar-title">
+        <h1>{% block page_title %}Tableau de bord{% endblock %}</h1>
+        <p>{% block page_subtitle %}Vue d'ensemble de votre sauvegarde{% endblock %}</p>
+      </div>
+      <div class="topbar-actions">{% block topbar_actions %}{% endblock %}</div>
+    </header>
+
+    <main class="content">
+      {% block content %}{% endblock %}
+    </main>
+  </div>
+</div>
+
+<div class="toast-stack" id="toasts" aria-live="polite"></div>
+<div class="overlay" id="overlay" hidden></div>
+
+<script src="/static/js/common.js"></script>
+{% block scripts %}{% endblock %}
+</body>
+</html>

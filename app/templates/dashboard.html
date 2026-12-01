@@ -1,0 +1,98 @@
+{% extends "base.html" %}
+{% block title %}Tableau de bord{% endblock %}
+{% block page_title %}Tableau de bord{% endblock %}
+{% block page_subtitle %}Vue d'ensemble de votre sauvegarde{% endblock %}
+{% block topbar_actions %}
+  <button class="btn btn-ghost" id="refreshDashboard" type="button">Actualiser</button>
+  <a class="btn btn-primary" href="/gallery">Ouvrir la galerie</a>
+{% endblock %}
+
+{% block content %}
+<section class="status-banner" id="statusBanner">
+  <div class="status-main">
+    <span class="status-dot" id="serverDot"></span>
+    <div>
+      <strong id="serverStatusTitle">{{ server_name }}</strong>
+      <p id="serverStatusText" class="muted">Connexion au serveur…</p>
+    </div>
+  </div>
+  <div class="status-links" id="serverLinks"></div>
+</section>
+
+<section class="stat-grid" aria-label="Statistiques">
+  <article class="stat-card">
+    <span class="stat-label">Appareils</span>
+    <strong class="stat-value" id="statDevices">—</strong>
+    <span class="stat-foot" id="statDevicesFoot">dont 0 en ligne</span>
+  </article>
+  <article class="stat-card">
+    <span class="stat-label">Photos synchronisées</span>
+    <strong class="stat-value" id="statPhotos">—</strong>
+    <span class="stat-foot" id="statPhotosFoot">0 octet</span>
+  </article>
+  <article class="stat-card">
+    <span class="stat-label">Espace disque libre</span>
+    <strong class="stat-value" id="statDiskFree">—</strong>
+    <span class="stat-foot" id="statDiskFoot">—</span>
+  </article>
+  <article class="stat-card">
+    <span class="stat-label">Envois en attente</span>
+    <strong class="stat-value" id="statPending">—</strong>
+    <span class="stat-foot">uploads non finalisés</span>
+  </article>
+</section>
+
+<section class="dash-grid">
+  <article class="panel">
+    <header class="panel-head">
+      <div><h2>Activité des 7 derniers jours</h2><p class="muted">Photos reçues par jour</p></div>
+    </header>
+    <div class="chart" id="activityChart" aria-label="Graphique d'activité"></div>
+  </article>
+
+  <article class="panel">
+    <header class="panel-head">
+      <div><h2>Stockage</h2><p class="muted" id="diskPath">—</p></div>
+    </header>
+    <div class="disk-block">
+      <div class="disk-ring" id="diskRing"><span id="diskPercent">—</span></div>
+      <div class="disk-legend">
+        <p><span class="legend-dot used"></span> Utilisé <strong id="diskUsed">—</strong></p>
+        <p><span class="legend-dot free"></span> Libre <strong id="diskFree">—</strong></p>
+        <p class="muted">Total : <span id="diskTotal">—</span></p>
+      </div>
+    </div>
+    <div class="network-mini" id="networkMini"></div>
+  </article>
+</section>
+
+<section class="panel">
+  <header class="panel-head">
+    <div><h2>Derniers envois</h2><p class="muted">Les 12 dernières photos reçues</p></div>
+    <a class="link" href="/gallery">Tout voir →</a>
+  </header>
+  <div class="recent-grid" id="recentGrid">
+    <div class="empty-state">Chargement…</div>
+  </div>
+</section>
+
+<section class="dash-grid">
+  <article class="panel">
+    <header class="panel-head">
+      <div><h2>Appareils</h2><p class="muted">État de la synchronisation</p></div>
+      <a class="link" href="/settings#devices">Gérer →</a>
+    </header>
+    <div class="device-list" id="deviceList"><div class="empty-state">Chargement…</div></div>
+  </article>
+
+  <article class="panel">
+    <header class="panel-head">
+      <div><h2>Journal récent</h2><p class="muted">Derniers événements</p></div>
+      <a class="link" href="/settings#logs">Tout voir →</a>
+    </header>
+    <div class="event-list" id="eventList"><div class="empty-state">Chargement…</div></div>
+  </article>
+</section>
+{% endblock %}
+
+{% block scripts %}<script src="/static/js/dashboard.js"></script>{% endblock %}

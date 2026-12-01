@@ -1,0 +1,77 @@
+{% extends "base.html" %}
+{% block title %}Galerie{% endblock %}
+{% block page_title %}Galerie{% endblock %}
+{% block page_subtitle %}Parcourez, recherchez et gérez vos photos{% endblock %}
+{% block topbar_actions %}
+  <button class="btn btn-ghost" id="refreshGallery" type="button">Actualiser</button>
+{% endblock %}
+
+{% block content %}
+<section class="panel gallery-panel">
+  <form class="filter-bar" id="filterForm">
+    <label class="field compact">
+      <span>Appareil</span>
+      <select id="filterDevice"><option value="">Tous les appareils</option></select>
+    </label>
+    <label class="field compact grow">
+      <span>Recherche</span>
+      <input id="filterSearch" type="search" placeholder="Nom de fichier ou hash…" autocomplete="off">
+    </label>
+    <label class="field compact">
+      <span>Du</span>
+      <input id="filterFrom" type="date">
+    </label>
+    <label class="field compact">
+      <span>Au</span>
+      <input id="filterTo" type="date">
+    </label>
+    <label class="field compact">
+      <span>Type</span>
+      <select id="filterMedia">
+        <option value="">Tout</option>
+        <option value="image">Photos</option>
+        <option value="video">Vidéos</option>
+      </select>
+    </label>
+    <div class="filter-actions">
+      <button class="btn btn-primary" type="submit">Filtrer</button>
+      <button class="btn btn-ghost" type="button" id="resetFilters">Réinitialiser</button>
+    </div>
+  </form>
+
+  <div class="gallery-meta">
+    <p class="muted" id="galleryCount">Chargement…</p>
+    <div class="view-toggle" role="group" aria-label="Taille des vignettes">
+      <button class="icon-btn active" type="button" data-size="comfortable" title="Vignettes moyennes">▦</button>
+      <button class="icon-btn" type="button" data-size="compact" title="Vignettes petites">▤</button>
+    </div>
+  </div>
+
+  <div class="photo-grid" id="photoGrid">
+    <div class="empty-state">Chargement de la galerie…</div>
+  </div>
+  <div class="gallery-footer">
+    <button class="btn btn-ghost" id="loadMore" type="button" hidden>Charger plus</button>
+  </div>
+</section>
+
+<div class="lightbox" id="lightbox" hidden>
+  <div class="lightbox-backdrop" data-close-lightbox></div>
+  <div class="lightbox-dialog" role="dialog" aria-modal="true" aria-label="Aperçu de la photo">
+    <button class="icon-btn lightbox-close" type="button" data-close-lightbox aria-label="Fermer">✕</button>
+    <div class="lightbox-media" id="lightboxMedia"></div>
+    <aside class="lightbox-info">
+      <h2 id="lightboxTitle">Photo</h2>
+      <dl id="lightboxDetails"></dl>
+      <div class="lightbox-actions">
+        <a class="btn btn-primary" id="lightboxDownload" href="#" download>Télécharger</a>
+        {% if is_admin %}
+        <button class="btn btn-danger" id="lightboxDelete" type="button">Supprimer</button>
+        {% endif %}
+      </div>
+    </aside>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}<script src="/static/js/gallery.js"></script>{% endblock %}

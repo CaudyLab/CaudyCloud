@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="fr" data-theme="auto">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Connexion · {{ server_name }}</title>
+  <link rel="icon" href="/favicon.ico">
+  <link rel="stylesheet" href="/static/css/style.css">
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem("cc-theme") || "auto";
+        var dark = saved === "dark" || (saved === "auto" && window.matchMedia("(prefers-color-scheme: dark)").matches);
+        document.documentElement.dataset.theme = dark ? "dark" : "light";
+        document.documentElement.dataset.themeMode = saved;
+      } catch (e) {}
+    })();
+  </script>
+</head>
+<body class="auth-body">
+  <main class="auth-layout">
+    <section class="auth-hero">
+      <div class="auth-hero-inner">
+        <span class="brand-mark large" aria-hidden="true">
+          <svg viewBox="0 0 48 48"><path d="M13 34h22a8 8 0 0 0 1.2-15.9A12 12 0 0 0 12.8 21 7 7 0 0 0 13 34Z" fill="currentColor"/><circle cx="33" cy="14" r="5" fill="#facc15"/></svg>
+        </span>
+        <p class="eyebrow">Sauvegarde auto-hébergée</p>
+        <h1>{{ server_name }}</h1>
+        <p class="auth-lead">Vos photos restent chez vous. Synchronisez vos téléphones et vos PC sur votre propre serveur, sans cloud tiers.</p>
+        <ul class="auth-features">
+          <li><span>✓</span> Envoi par morceaux et reprise après coupure</li>
+          <li><span>✓</span> Détection des doublons SHA-256</li>
+          <li><span>✓</span> Application mobile installable</li>
+          <li><span>✓</span> Dossiers classés par appareil, année et mois</li>
+        </ul>
+        <p class="auth-note">Accès local : <code>{{ server_urls.lan }}</code></p>
+      </div>
+    </section>
+
+    <section class="auth-panel">
+      <button class="icon-btn auth-theme" id="themeToggle" type="button" title="Changer de thème">◐</button>
+      <div class="auth-card">
+        <h2>Connexion</h2>
+        <p class="muted">Accédez à votre serveur CaudyClood.</p>
+        <form id="loginForm" autocomplete="on">
+          <label class="field">
+            <span>Nom d'utilisateur</span>
+            <input id="username" name="username" type="text" autocomplete="username" required autofocus placeholder="admin">
+          </label>
+          <label class="field">
+            <span>Mot de passe</span>
+            <div class="password-wrap">
+              <input id="password" name="password" type="password" autocomplete="current-password" required placeholder="••••••••">
+              <button type="button" class="reveal" id="revealPassword" aria-label="Afficher le mot de passe">Voir</button>
+            </div>
+          </label>
+          <div class="form-error" id="loginError" hidden></div>
+          <button class="btn btn-primary btn-block" type="submit" id="loginSubmit">Se connecter</button>
+        </form>
+        <p class="auth-hint">Première connexion : <code>admin</code> / <code>admin</code>. Changez le mot de passe dans les paramètres.</p>
+      </div>
+      <p class="auth-footer">{{ server_name }} · v{{ version }} · <a href="/pwa/">Application mobile</a></p>
+    </section>
+  </main>
+  <div class="toast-stack" id="toasts" aria-live="polite"></div>
+  <script src="/static/js/common.js"></script>
+  <script src="/static/js/login.js"></script>
+</body>
+</html>

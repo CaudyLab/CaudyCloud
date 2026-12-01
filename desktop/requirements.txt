@@ -1,0 +1,5 @@
+# Dépendances de l'agent PC CaudyClood (Windows)
+requests>=2.32,<3.0
+Pillow>=10.4
+pystray>=0.19.5; sys_platform == "win32"
+pywin32>=306; sys_platform == "win32"
